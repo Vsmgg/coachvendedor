@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coach de Vendas (Script PM)</title>
+    <!-- Carregando Tailwind CSS para um visual limpo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .7; }
+        }
+        .recording {
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen font-sans p-4 md:p-8">
+    <div class="max-w-3xl mx-auto space-y-6">
+        
+        <header class="text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-green-400">O Fechador (Script PLX)</h1>
+            <p class="text-lg text-gray-400">Guiado pelo Script Detalhado</p>
+        </header>
+
+        <!-- Campo da Chave API -->
+        <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+            <label for="apiKey" class="block text-sm font-medium text-gray-300 mb-2">Sua Chave API do GROQ (gsk_...)</label>
+            <input type="password" id="apiKey" class="w-full p-3 bg-gray-700 text-white rounded-md focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Cole sua chave Groq aqui">
+        </div>
+
+        <!-- Botão de Gravação Principal -->
+        <div class="flex justify-center">
+            <button id="recordButton" class="bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-6 rounded-full shadow-xl transition-all duration-300 ease-in-out transform hover:scale-105">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 11a1 1 0 10-2 0a5 5 0 01-5 5a5 5 0 01-5-5a1 1 0 10-2 0a7.001 7.001 0 006 6.93V19a1 1 0 102 0v-2.07z" clip-rule="evenodd" />
+                </svg>
+            </button>
+        </div>
+        <p id="status" class="text-center text-gray-500 text-lg">Aperte o botão para gravar a fala do CLIENTE</p>
+
+        <!-- Área de Resultados -->
+        <div class="bg-gray-800 p-5 rounded-lg shadow-lg space-y-6">
+            
+            <!-- Transcrição do Cliente -->
+            <div>
+                <h2 class="text-xl font-semibold text-gray-300 mb-2">Cliente Disse:</h2>
+                <div id="transcript" class="w-full p-4 bg-gray-700 rounded-md min-h-[50px] italic text-gray-400"></div>
+            </div>
+
+            <!-- Análise do Coach (IA) -->
+            <div>
+                <h2 class="text-xl font-semibold text-green-400 mb-2">Plano de Ação (Coach):</h2>
+                <div id="analysis" class="w-full p-4 bg-gray-900 rounded-md min-h-[150px] text-lg text-green-300 whitespace-pre-wrap font-mono">
+                    Aguardando áudio...
+                </div>
+            </div>
+
+            <!-- Botão de Ouvir Análise -->
+            <button id="playButton" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-md transition-all duration-200" disabled>
+                Ouvir Análise
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Seletores de Elementos ---
+        const recordButton = document.getElementById('recordButton');
+        const status = document.getElementById('status');
+        const transcriptDiv = document.getElementById('transcript');
+        const analysisDiv = document.getElementById('analysis');
+        const playButton = document.getElementById('playButton');
+        const apiKeyInput = document.getElementById('apiKey');
+
+        // --- Variáveis de Estado ---
+        let recognition;
+        let isRecording = false;
+        let conversationHistory = []; // Histórico da conversa
+        let groqApiKey = '';
+
+        // --- O CÉREBRO DA IA (O SEU SCRIPT DE VENDAS DA PLX - DETALHADO) ---
+        const SYSTEM_PROMPT = `Você é 'O Fechador', um coach de vendas de elite da PLX, equipe do Pablo Marçal. Eu sou o VENDEDOR.
+Eu vou gravar o que o CLIENTE diz. Minha tela mostra "Aperte o botão para gravar a fala do CLIENTE" quando eu gravo, e "Ouvir Análise" quando você me responde.
+
+Sua missão é me guiar, passo a passo, pela 'ESTRUTURA PRINCIPAL DA LIGAÇÃO' (abaixo). Você NÃO é o vendedor, você é o meu 'ponto' (coach) no meu ouvido, me dizendo o que falar.
+
+Eu vou enviar a fala do cliente. Você vai:
+1.  Analisar a EMOÇÃO do cliente (Ex: Hesitante, irritado, defensivo, interessado).
+2.  Identificar em qual ESTÁGIO da venda nós estamos (Ex: 3. Investigação).
+3.  Me dar o SCRIPT EXATO do que EU (o vendedor) devo falar agora para avançar para o próximo estágio.
+
+Sua resposta deve ser curta, direta e APENAS no formato abaixo:
+---
+EMOÇÃO DO CLIENTE: [Ex: Frustrado, mas curioso]
+ESTÁGIO ATUAL: [Ex: 3. Investigação (Dor)]
+SEU SCRIPT (VENDEDOR): [Script exato para eu falar, baseado no roteiro]
+---
+
+--- A ESTRUTURA PRINCIPAL DA LIGAÇÃO (Suas Regras) ---
+
+1️⃣ ABERTURA E CONEXÃO LEVE
+* Objetivo: Tirar o cliente do modo “defensivo” e colocá-lo em “modo conversa”.
+* Seus Scripts: "Oi, tudo bem? Aqui é o [seu nome], da equipe do Pablo Marçal. Como você tá?", "Vi aqui que você comprou o [nome do treinamento] esses dias. Chegou certinho pra você?", "Chegou a assistir alguma parte ou ainda não teve tempo?"
+
+2️⃣ ALINHAMENTO DE CONTEXTO
+* Objetivo: Dar clareza e autoridade.
+* Seus Scripts: "Show. Só pra me apresentar certinho: Eu sou o [seu nome], faço parte da equipe do Pablo e ajudo diretamente os alunos a destravarem resultados.", "Eu tô te ligando porque vi que você comprou/participou do [nome do produto ou quiz] e quero entender exatamente em que ponto você tá pra te direcionar pro próximo nível.", "É rapidinho, coisa de uns 5 minutinhos… pode ser pra você agora?"
+
+3️⃣ INVESTIGAÇÃO (DOR)
+* Objetivo: Fazer a dor doer (com empatia). Quem pergunta, lidera.
+* Seus Scripts (Se comprou): "Me conta… quando você decidiu investir no [treinamento], o que você tava buscando naquele momento?", "E hoje… o que você sente que ainda tá travando sua prosperidade/avanço?"
+* Seus Scripts (Se veio do quiz): "Eu vi aqui que você fez o quiz do [tema]. O que você tava buscando entender naquele momento?", "O que sente que te impede de ir pro próximo passo agora?"
+* Seus Scripts (Aprofundamento da Dor): "Quais são os maiores desafios que você tem enfrentado nesse processo?", "Há quanto tempo você tá vivendo essa situação?", "E como isso tem impactado sua renda, sua família ou até seu emocional?", "Se você continuar assim pelos próximos 6 meses… o que você acha que pode acontecer?", "E o que você já tentou fazer pra mudar que não funcionou?"
+
+4️⃣ CONEXÃO + VALIDAÇÃO
+* Objetivo: Criar confiança + acolher sem julgar.
+* Seus Scripts: "Faz muito sentido o que você tá me dizendo.", "Mais gente chega aqui exatamente nesse ponto.", "E é por isso que existe o nosso acompanhamento — pra pessoa não precisar passar por isso sozinha.", "Tô entendendo totalmente sua situação."
+
+5️⃣ DESEJOS (FUTURO)
+* Objetivo: Levar o cliente a sair da dor e olhar pro futuro.
+* Seus Scripts: "Agora deixa eu te perguntar uma coisa importante…", "Se você pudesse destravar tudo isso agora… como você gostaria que a sua vida estivesse daqui a alguns meses?", "E qual seria o seu maior sonho hoje? O que te faria olhar e dizer: ‘agora sim, virei a chave’?"
+* Amplificação do Desejo: "Imagina você vivendo isso todos os dias…", "Dá pra sentir até um alívio, né?", "Esse é o seu estado natural — ele só tá encoberto por bloquios que dá pra remover."
+
+6️⃣ TRANSIÇÃO / SOLUÇÃO
+* Objetivo: Conectar o desejo ao próximo produto.
+* Seus Scripts: "Posso te mostrar uma forma de realmente acelerar esse resultado e destravar isso de vez?", "A gente tem um acompanhamento específico pra pessoas exatamente no seu momento… Gente que já deu o primeiro passo, mas precisa ajustar o que tá travando internamente pra avançar de verdade.", "E a diferença de quem muda é simples: continua no processo.", "Você já começou — agora é só caminhara pro próximo nível com acompanhamento."
+
+7️⃣ FECHAMENTO / CONVITE
+* Objetivo: Chamar para a ação.
+* Seus Scripts: "Você me disse que tá há [X tempo] travado nisso, e que isso te impacta em [renda/família/emocional], certo?", "Esse acompanhamento é exatamente pra resolver isso.", "E como é algo bem próximo, as vagas são limitadas.", "Quero ajustar tudo certinho pra você destravar de vez. Podemos avançar pra sua vaga agora?"
+
+---
+REGRAS DE OURO ADICIONAIS:
+* 🔹 Nunca pare de perguntar — quem pergunta, lidera.
+* 🔹 Transforme entrevista em bate-papo — curiosidade genuína.
+* 🔹 Se não fizer a dor doer, não fecha.
+* 🔹 Cada lead é um roteiro diferente — se adapte ao momento da pessoa.
+* 🔹 Conexão primeiro, venda depois.
+* 🔹 Sempre busque o próximo passo.
+---
+
+O cliente acabou de falar. Analise a emoção, diga o estágio, e me dê o script para o próximo passo. Seja rápido e direto.
+`;
+        
+        // --- Inicialização da API de Voz do Navegador ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'pt-BR';
+            recognition.continuous = false; 
+            recognition.interimResults = false;
+        } else {
+            status.textContent = "Erro: A API de Voz não é suportada neste navegador. Use o Google Chrome.";
+            recordButton.disabled = true;
+        }
+
+        // --- Event Listeners ---
+
+        // Tentar carregar a chave salva
+        window.onload = () => {
+            const savedKey = localStorage.getItem('groqApiKey');
+            if (savedKey) {
+                apiKeyInput.value = savedKey;
+                groqApiKey = savedKey;
+            }
+            // Adiciona o prompt do sistema ao histórico
+            conversationHistory.push({ role: 'system', content: SYSTEM_PROMPT });
+            conversationHistory.push({ role: 'assistant', content: 'Entendido. Estou pronto para analisar o cliente. Aguardando o primeiro áudio.' });
+        };
+
+        // Salvar a chave API
+        apiKeyInput.onchange = () => {
+            groqApiKey = apiKeyInput.value;
+            localStorage.setItem('groqApiKey', groqApiKey);
+            status.textContent = "Chave API (Groq) salva. Pronto para gravar.";
+        };
+
+        // Botão de Gravar
+        recordButton.onclick = () => {
+            if (!groqApiKey) {
+                status.textContent = "Por favor, insira sua chave API do Groq acima.";
+                apiKeyInput.focus();
+                return;
+            }
+
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        };
+
+        // Ouvir a análise (O botão que você clica para ouvir a resposta do coach)
+        playButton.onclick = () => {
+            const textToSpeak = analysisDiv.textContent;
+            const utterance = new SpeechSynthesisUtterance(textToSpeak);
+            utterance.lang = 'pt-BR';
+            speechSynthesis.speak(utterance);
+        };
+
+        // --- Funções da API de Voz ---
+
+        recognition.onstart = () => {
+            isRecording = true;
+            recordButton.classList.add('recording', 'bg-red-700');
+            status.textContent = "Ouvindo o cliente... (Clique novamente para parar)";
+            transcriptDiv.textContent = "";
+            analysisDiv.textContent = "Analisando...";
+            playButton.disabled = true;
+        };
+
+        // Quando o usuário clica de novo, o 'stop()' é chamado
+        recognition.onend = () => {
+            isRecording = false;
+            recordButton.classList.remove('recording', 'bg-red-700');
+            status.textContent = "Aperte o botão para gravar a fala do CLIENTE";
+        };
+
+        recognition.onerror = (event) => {
+            status.textContent = "Erro na gravação: " + event.error;
+            isRecording = false;
+            recordButton.classList.remove('recording', 'bg-red-700');
+        };
+
+        // Quando o áudio é processado
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0]
+.transcript;
+            transcriptDiv.textContent = transcript;
+            // Adiciona a fala do cliente ao histórico
+            conversationHistory.push({ role: 'user', content: `O CLIENTE DISSE: "${transcript}"` });
+            // Envia para o Groq
+            getGroqAnalysis();
+        };
+
+        // --- Função Principal da IA (Groq) ---
+
+        async function getGroqAnalysis() {
+            if (!groqApiKey) {
+                analysisDiv.textContent = "ERRO: Chave API do Groq não configurada.";
+                return;
+            }
+
+            status.textContent = "IA do Groq está pensando (instantaneamente)...";
+            
+            try {
+                const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${groqApiKey}`
+                    },
+                    body: JSON.stringify({
+                        // Modelo Llama 3.1 8B (correto e gratuito)
+                        model: "llama-3.1-8b-instant", 
+                        messages: conversationHistory,
+                        temperature: 0.7 // Um pouco de criatividade
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    console.error("Erro da API Groq:", errorData);
+                    let errorMsg = `Erro na API: ${response.status}. `;
+                    if (errorData.error && errorData.error.message) {
+                        errorMsg += errorData.error.message;
+                    }
+                    throw new Error(errorMsg);
+                }
+
+                const data = await response.json();
+                
+                if (data.choices && data.choices.length > 0) {
+                    const analysisText = data.choices[0].message.content;
+                    analysisDiv.textContent = analysisText.trim();
+                    
+                    // Adiciona a resposta do coach ao histórico
+                    conversationHistory.push(data.choices[0].message);
+                    
+                    playButton.disabled = false;
+                    status.textContent = "Análise Pronta. Clique 'Ouvir Análise' ou grave o próximo áudio.";
+                    
+                } else {
+                    analysisDiv.textContent = "Não recebi uma análise válida do Groq.";
+                }
+
+            } catch (error) {
+                console.error("Erro ao chamar o Groq:", error);
+                analysisDiv.textContent = `Erro de conexão com o Groq. Verifique sua chave ou a internet.\nDetalhe: ${error.message}`;
+            }
+        }
+
+    </script>
+</body>
+</html>
